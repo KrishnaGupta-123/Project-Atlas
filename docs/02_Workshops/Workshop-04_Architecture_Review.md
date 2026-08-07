@@ -159,28 +159,96 @@ No architectural changes required.
 
 ### Scenario
 
-Conversation successfully completes.
+A user completes a learning session successfully.
 
-Reflection Engine crashes while processing Working Memory.
+The response has already been delivered to the user.
+
+During the background Memory Evolution Pipeline, the Reflection Engine throws an exception before Memory Consolidation begins.
 
 ---
 
-### Current Discussion
+### Objective
 
-Reflection is asynchronous.
+Validate whether a Reflection Engine failure can impact:
 
-The user has already received the response.
+- User experience
+- Long-Term Memory consistency
+- Other architectural components
 
-Failure must remain isolated within the Memory Service.
+---
 
-Possible Version 1 behaviour under discussion:
+### Discussion
+
+Reflection is an asynchronous background process.
+
+The user request lifecycle has already completed before reflection starts.
+
+Therefore:
+
+- The user must not experience any failure.
+- The Request Orchestrator should remain completely unaware.
+- Other services should continue operating normally.
+
+The failure should remain isolated within the Memory Service.
+
+---
+
+### Version 1 Decision
+
+If Reflection fails:
 
 - Preserve Working Memory.
 - Do not update Long-Term Memory.
-- Log failure through AI Operations.
-- Mark reflection as pending.
-- Continue normal operation.
+- Mark the session as `PENDING_REFLECTION`.
+- Log the failure through AI Operations.
+- Retry Reflection automatically when the user starts the next session.
 
-Status:
+Working Memory should only be deleted after successful Memory Consolidation.
 
-🚧 Under Discussion
+---
+
+### Transaction Rule
+
+Memory updates must be transactional.
+
+Reflection
+
+↓
+
+Reflection Report
+
+↓
+
+Memory Consolidation
+
+↓
+
+Commit
+
+If Memory Consolidation fails:
+
+- Roll back all changes.
+- Preserve Working Memory.
+- Keep the learner profile unchanged.
+
+Partial learner profile updates are not permitted.
+
+---
+
+### Architectural Validation
+
+The following architectural decisions were validated:
+
+- Reflection remains asynchronous.
+- Background failures never affect completed requests.
+- Working Memory acts as the temporary source of truth.
+- Long-Term Memory is updated only after successful consolidation.
+- Failure remains isolated inside Memory Service.
+
+---
+
+### Result
+
+🟢 Architecture Validated
+
+No architectural changes required.
