@@ -1,0 +1,12 @@
+10-08-2026 (Monday)
+
+## Done
+- Created ingestion.py: chunks sample.txt and stores embeddings in Chroma
+- Created query.py: retrieves relevant chunks, calls HuggingFace model for answer
+- Fixed timing bug: was reusing a duration value as a perf_counter() timestamp
+- Switched from Anthropic to HuggingFace InferenceClient (no Anthropic access)
+
+## Known issues / next up
+1. Model loading dominates runtime (~21s) — need to separate load time from actual embedding/query time to confirm, and consider keeping session alive instead of reloading model every script run
+2. Ingestion only handles plain text from a single hardcoded sample.txt — no PDF/multi-file support yet
+3. No conversation memory — every query is a single one-shot Q&A, no follow-up context
