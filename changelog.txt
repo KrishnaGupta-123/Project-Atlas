@@ -7,6 +7,15 @@
 - Switched from Anthropic to HuggingFace InferenceClient (no Anthropic access)
 
 ## Known issues / next up
-1. Model loading dominates runtime (~21s) — need to separate load time from actual embedding/query time to confirm, and consider keeping session alive instead of reloading model every script run
+1.[resolved -> 11-08-2026] Model loading dominates runtime (~21s) — need to separate load time from actual embedding/query time to confirm, and consider keeping session alive instead of reloading model every script run
 2. Ingestion only handles plain text from a single hardcoded sample.txt — no PDF/multi-file support yet
 3. No conversation memory — every query is a single one-shot Q&A, no follow-up context
+
+11-08-2026 (Tuesday)
+
+## Done
+- Wrapped query logic in a FastAPI app (app.py) — model/embedding/HF
+  client now load once at server startup instead of once per script run
+- Added request-level timing inside the /query route
+- Confirmed fix: response time dropped from ~44s (script) to 2.33s
+  (server, model already warm)
