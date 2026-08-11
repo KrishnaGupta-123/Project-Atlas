@@ -19,3 +19,19 @@
 - Added request-level timing inside the /query route
 - Confirmed fix: response time dropped from ~44s (script) to 2.33s
   (server, model already warm)
+
+  ## Design decisions
+- Conversation memory: evaluated in-memory list (mixes users/chats, lost
+  on restart) vs persisted per-chat history. Decided: persist chat
+  messages in SQLite, not Chroma — Chroma has no ordering/aggregation
+  and forces unnecessary embedding of messages. Chroma stays dedicated
+  to document retrieval only.
+- Frontend build deferred until chat persistence is verified via
+  /docs first — avoids debugging backend and frontend issues together.
+
+## Known issues / next up
+1. [resolved -> 11-08-2026] Model loading dominates runtime — fixed via
+   FastAPI persistent server pattern
+2. Ingestion only handles plain text from a single hardcoded sample.txt
+   — no PDF/multi-file support yet
+3. No conversation memory — decision made (see above), not yet implemented
