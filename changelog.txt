@@ -35,3 +35,42 @@
 2. Ingestion only handles plain text from a single hardcoded sample.txt
    — no PDF/multi-file support yet
 3. No conversation memory — decision made (see above), not yet implemented
+
+12-08-2026 (Wednesday)
+
+## Done
+- Implemented conversation memory: added db.py (SQLite) with a messages
+  table (id, chat_id, role, content, timestamp)
+- Wired chat_id into /query — history fetched before each request,
+  user + assistant messages persisted after
+
+
+## Verified
+- Separate chat_ids don't leak context into each other (tested with
+  chat1/chat2, distinct names recalled correctly per chat)
+- History correctly ordered, question not duplicated in the messages
+  list sent to the LLM
+- History persists across server restarts (SQLite confirmed working
+  as intended, not just in-memory)
+
+## Known issues / next up
+1. [resolved -> 11-08-2026] Model loading dominates runtime — fixed via
+   FastAPI persistent server pattern
+2. Ingestion only handles plain text from a single hardcoded sample.txt
+   — no PDF/multi-file support yet
+3. [resolved -> 12-08-2026] No conversation memory — implemented via
+   SQLite, chat_id-separated history (see Done above)
+4. Retrieval on follow-up questions still uses only the raw latest
+   message, not conversation context — unclear if this actually hurts
+   retrieval quality yet (e.g. "what about its downsides?" got a
+   plausible-sounding answer, but retrieved chunks weren't inspected
+   to confirm they were actually relevant, vs. the model just saying
+   "no downsides mentioned" over irrelevant context). Needs a real
+   check: print collection.query() results for a follow-up and verify
+   by eye.
+5. Conversation history has no cap — every message in a chat gets
+   resent to the LLM on every future request in that chat, unbounded.
+   Will eventually hit context window limits and slow down/cost more
+   as chats grow. Need a trim/summarize strategy.
+6. No validation on chat_id — any string is accepted, no check for
+   reuse or empty values.

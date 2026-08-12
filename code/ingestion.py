@@ -26,4 +26,3 @@ collection.add(
 total_time=time.perf_counter() - start
 print(f"Ingested {len(chunks)} chunks")
 print("Total_time_Taken:",total_time)
-print(collection)
