@@ -1,6 +1,9 @@
 # Chroma vector DB
 db/
 
+# SQLite conversation history
+*.db
+
 # Secrets
 .env
 

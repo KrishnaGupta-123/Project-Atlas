@@ -74,3 +74,87 @@
    as chats grow. Need a trim/summarize strategy.
 6. No validation on chat_id — any string is accepted, no check for
    reuse or empty values.
+
+13-08-2026 (Thursday)
+
+## Done
+- Added build_search_query() to app.py — reformulates the search query
+  for retrieval by combining the last user turn with the current
+  question, before calling collection.query()
+- Instrumented /query with debug output (search_query used, retrieved
+  chunk ids/content/distances) to inspect retrieval quality directly
+
+## Verified / findings
+- Confirmed issue 4 is real: for a follow-up like "when was it created
+  and why?", the raw question alone retrieved weaker/irrelevant chunks
+  (distances ~0.79-0.95) and missed a chunk containing the actual
+  rationale for MCP. Reformulating the query (prior turn + current
+  question) pulled in the relevant chunk and improved distances
+  (~0.52-0.83 depending on phrasing)
+- Compared reformulation strategies: last-turn-only vs full-conversation
+  concatenation. Full concatenation gave better raw distance scores but
+  actually retrieved a less specific chunk for "why" — likely because
+  blending unrelated prior questions (e.g. "what is mcp?") into one
+  query dilutes intent for a narrower follow-up. Last-turn-only
+  reformulation found a more targeted chunk despite worse distance
+  numbers. Lesson: lower distance != better-matched chunk when a query
+  bundles multiple sub-questions
+- One case ("what about its downsides?") initially looked like a
+  retrieval failure but wasn't — the source document never discusses
+  downsides anywhere, so "no info" was the correct answer regardless
+  of retrieval quality. Distance alone can't diagnose retrieval issues;
+  need to inspect actual chunk content, and ideally test on questions
+  with a real answer somewhere in the corpus
+
+## Design decisions
+- Decided to test n_results (recall) and query reformulation (precision)
+  as separate, isolated changes rather than combined — so any
+  improvement can be attributed to the correct cause
+- Decided to merge known-issues into main now (FastAPI + conversation
+  memory are done and verified) rather than continue accumulating
+  unrelated retrieval work on the same branch. Retrieval tuning
+  continues on a new branch off main
+
+## Known issues / next up
+1. [resolved -> 11-08-2026] Model loading dominates runtime — fixed via
+   FastAPI persistent server pattern
+2. Ingestion only handles plain text from a single hardcoded sample.txt
+   — no PDF/multi-file support yet
+3. [resolved -> 12-08-2026] No conversation memory — implemented via
+   SQLite, chat_id-separated history
+4. [in progress -> 13-08-2026] Retrieval on follow-up questions —
+   confirmed real, reformulation (last-turn + question) fixes it in
+   testing. Still need: isolated n_results test, decide on final
+   reformulation strategy, wire permanently into app.py, remove debug
+   prints
+5. Conversation history has no cap — every message in a chat gets
+   resent to the LLM on every future request in that chat, unbounded.
+   Will eventually hit context window limits and slow down/cost more
+   as chats grow. Need a trim/summarize strategy.
+6. No validation on chat_id — any string is accepted, no check for
+   reuse or empty values.
+7. LLM doesn't strictly stay within retrieved context despite the
+   prompt instruction — confirmed in the downsides test, where it
+   explicitly added speculative info not present in any chunk. Prompt
+   wording alone isn't enough to enforce this.
+8. build_search_query always concatenates the last turn with the
+   current question, even when the last turn is unrelated (e.g. topic
+   change mid-chat) — this could pollute the search query with
+   irrelevant context instead of helping it.
+9. build_search_query only looks one turn back — a follow-up that
+   depends on context from 2+ turns ago (not the immediately preceding
+   one) would still miss the relevant chunk, same failure mode as the
+   original issue 4, just shifted further back.
+10. No retrieval confidence threshold — low-quality matches (high
+    distance) are sent to the LLM exactly the same as strong matches,
+    with no fallback like "no relevant info found" or asking the user
+    to clarify.
+11. n_results=3 was never actually validated as the right number for
+    this corpus — chosen arbitrarily, not tested in isolation.
+12. Reformulation (build_search_query) runs unconditionally, even for
+    questions that don't need conversation context at all (first
+    message in a chat, or a fully self-contained follow-up) — per
+    issue 8, this could hurt self-contained questions rather than help.
+13. All retrieval testing so far has only looked for cases where
+    reformulation helps — haven't yet deliberately tested a case
+    designed to show it backfiring.

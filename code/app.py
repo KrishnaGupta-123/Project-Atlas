@@ -22,6 +22,15 @@ print("Ready. Model loaded once, server is now waiting for requests.")
 
 init_db() 
 
+def build_search_query(question: str, history: list) -> str:
+    if not history:
+        return question
+    last_user_msg = next(
+        (m["content"] for m in reversed(history) if m["role"] == "user"),
+        ""
+    )
+    return f"{last_user_msg} {question}"
+
 @app.get("/")
 def home():
     return {"status": "Atlas query server is running"}
@@ -30,12 +39,27 @@ def home():
 @app.post("/query")
 def query(question: str, chat_id: str):
     history = get_history(chat_id)
-    print("history:",history)
     add_message(chat_id, "user", question)
 
-    results = collection.query(query_texts=[question], n_results=3)
+    search_query = build_search_query(question, history)
+
+    results = collection.query(query_texts=[search_query], n_results=3)
+
+    print("Question:",question)
+    print("=" * 20)
+
+    print("search_query:",search_query)
+    print("=" * 20)
+
+    print("\nRetrived chunks:\n",results['ids'])
+    print("=" * 20)
+
+    print("\nRetrived chunks content:\n",results['documents'])
+    print("=" * 20)
+
+    print("\nRetrived chunks distances:\n",results['distances'])
     context = "\n\n".join(results["documents"][0])
-    print("Before message sent to the llm:\n",get_history(chat_id))
+
 
     messages = [
         {"role": "user", "content": f"Answer using only this context:\n\n{context}"}
@@ -45,5 +69,7 @@ def query(question: str, chat_id: str):
     answer = response.choices[0].message.content
 
     add_message(chat_id, "assistant", answer)
+    print("=" * 10)
+    print("\n")
     print(get_history(chat_id))
     return {"answer": answer, "chat_id": chat_id}
