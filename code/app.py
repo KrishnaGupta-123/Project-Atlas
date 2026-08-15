@@ -43,7 +43,7 @@ def query(question: str, chat_id: str):
 
     search_query = build_search_query(question, history)
 
-    results = collection.query(query_texts=[search_query], n_results=3)
+    results = collection.query(query_texts=[search_query], n_results=5)
 
     print("Question:",question)
     print("=" * 20)

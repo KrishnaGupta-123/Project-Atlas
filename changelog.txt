@@ -158,3 +158,109 @@
 13. All retrieval testing so far has only looked for cases where
     reformulation helps — haven't yet deliberately tested a case
     designed to show it backfiring.
+
+15-08-2026 (Saturday)
+
+## Done
+- Built test_retrieval.py: standalone retrieval-only test script (no
+  FastAPI, no LLM calls) to compare reformulation strategies and
+  n_results in isolation, without generation quality muddying results
+- Added 6 test sequences covering: baseline follow-up chain, topic
+  switch mid-conversation (issue 8), long 5-turn conversation (issue 9),
+  self-contained follow-up (issue 12), ambiguous pronoun reference,
+  and single-question control/sanity check
+- Ran last_turn vs full_concat across n_results=3 and n_results=5 for
+  all sequences
+
+## Verified / findings
+- No clean winner between last_turn and full_concat — genuine tradeoff,
+  not a bug to fix:
+  - full_concat: better at surfacing deep "why" content early in a
+    conversation, but on a genuinely off-topic follow-up ("what's the
+    capital of France?") it produced misleadingly LOW distances
+    (~0.58-0.65) on completely irrelevant chunks — false confidence.
+    last_turn correctly produced high distances (~0.90-0.93) on the
+    same off-topic question, correctly signaling "no good match"
+  - full_concat also gets "stuck" in longer conversations — in the
+    5-turn sequence it kept retrieving nearly the same 3 chunks every
+    turn regardless of topic drift, dominated by the earliest/strongest
+    terms in the blended query
+  - last_turn is more topic-responsive turn to turn, but neither
+    strategy retrieved the ideal "why" chunk by turn 5 of the long
+    sequence — confirms issue 9 independent of which strategy is used
+- Real distance data from this corpus suggests a rough confidence
+  threshold: <~0.6 = good match, >~0.85 = likely noise/no relevant
+  content. Useful starting point for issue 10, based on actual numbers
+  rather than a guess
+- Both strategies produce identical output with no history (single-
+  question control case) — confirms no bug in the reformulation logic
+  itself
+-fixed-size character chunking can
+  split one coherent explanation awkwardly across a boundary — a
+  chunking-quality problem, not a retrieval problem. Logged as new
+  issue below.
+
+## Design decisions
+- Neither last_turn nor full_concat concatenation is a good enough
+  final approach. Decided the better direction is LLM-based query
+  rewriting (rewrite a follow-up into a standalone question using
+  conversation context, before retrieval) — this would address issues
+  8 and 9 in one mechanism instead of two competing heuristics
+- Recognized query rewriting requires sending conversation history to
+  an LLM call, which means it inherits and worsens issue 5 (unbounded
+  history growth) — an extra LLM call that also scales with
+  conversation length. Decided issue 5 must be solved BEFORE building
+  query rewriting, not after, otherwise a new feature is built on top
+  of a worsening cost problem
+- Issues 5, 8, and 9 are not separate problems — all three stem from
+  having no mechanism to bound or manage growing conversation context.
+  Reordering priority: solve issue 5 first (cap/summarize/sliding
+  window — tradeoffs not yet decided), then build query rewriting on
+  top of bounded history
+
+## Known issues / next up
+1. [resolved -> 11-08-2026] Model loading dominates runtime — fixed via
+   FastAPI persistent server pattern
+2. Ingestion only handles plain text from a single hardcoded sample.txt
+   — no PDF/multi-file support yet
+3. [resolved -> 12-08-2026] No conversation memory — implemented via
+   SQLite, chat_id-separated history
+4. [superseded -> 15-08-2026] Retrieval on follow-up questions —
+   confirmed real; neither reformulation strategy tested is good
+   enough long-term. Superseded by decision to pursue LLM-based query
+   rewriting instead (see Design decisions)
+5. [priority -> 15-08-2026] Conversation history has no cap — now the
+   top priority, since query rewriting (the planned fix for 8/9)
+   depends on this being solved first. Need to pick: hard cap,
+   summarization, or sliding window + topic anchor
+6. No validation on chat_id — any string is accepted, no check for
+   reuse or empty values.
+7. LLM doesn't strictly stay within retrieved context despite the
+   prompt instruction — confirmed in the downsides test.
+8. [addressed by planned fix -> 15-08-2026] build_search_query
+   pollutes search on topic switches — confirmed with real numbers
+   (France test case). To be solved via LLM-based query rewriting,
+   after issue 5.
+9. [addressed by planned fix -> 15-08-2026] build_search_query only
+   looks one turn back — confirmed neither strategy solves this by
+   turn 5 of a long conversation. To be solved via LLM-based query
+   rewriting, after issue 5.
+10. No retrieval confidence threshold — now have real distance data
+    (<~0.6 good, >~0.85 noise) to base a threshold on.
+11. n_results=3 was never actually validated as the right number for
+    this corpus — chosen arbitrarily, not tested in isolation.
+12. Reformulation runs unconditionally even for self-contained
+    questions — still open, same open question either heuristic or
+    LLM rewriting would need to address.
+13. [partially addressed -> 15-08-2026] Deliberately tested cases
+    designed to show reformulation backfiring (topic switch, long
+    conversation) — both confirmed real backfire cases, not just
+    theoretical.
+14. Chunking uses fixed-size character windows (500 chars, 50 overlap)
+    with no sentence/paragraph awareness — can split one coherent
+    explanation across a chunk boundary (confirmed: chunk_1/chunk_2
+    split mid-sentence on the MCP "why" explanation). No amount of
+    retrieval tuning fixes a badly-cut chunk. Fix: sentence-aware
+    splitting (e.g. RecursiveCharacterTextSplitter). Originally flagged
+    as a general concern on day one, now confirmed with a concrete
+    example.
