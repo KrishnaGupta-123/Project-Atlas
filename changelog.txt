@@ -171,6 +171,25 @@
   and single-question control/sanity check
 - Ran last_turn vs full_concat across n_results=3 and n_results=5 for
   all sequences
+- Added chat_summaries table to chat_history_db.py (chat_id, summary,
+  updated_at) — separate from messages table since a summary is one
+  value per chat, not a per-row record
+- Added get_history (now includes message id), delete_messages,
+  get_summary, save_summary to chat_history_db.py
+- Implemented maybe_summarize() in app.py: batch-triggers at
+  RAW_BUFFER_MAX=15 messages, folds oldest SUMMARIZE_CHUNK=5 into the
+  running summary via one LLM call, deletes the summarized messages —
+  avoids the "every message triggers a new call" cost problem by using
+  a high/low watermark instead of a strict sliding window
+- Wrote summarization prompt with explicit instruction to preserve
+  names/facts/details even if minor, based on earlier discussion about
+  summarization quality risk
+- Wired maybe_summarize() into /query, called before fetching history
+  for the current request; summary prepended alongside retrieved
+  context in the prompt sent to the LLM
+- Built test_summarization.py — automated end-to-end test via HTTP
+  requests to a running server: plants a name early, pads with filler
+  questions to force the summarization trigger, then tests recall
 
 ## Verified / findings
 - No clean winner between last_turn and full_concat — genuine tradeoff,
@@ -218,6 +237,21 @@
   window — tradeoffs not yet decided), then build query rewriting on
   top of bounded history
 
+## Blocked
+- HuggingFace free tier Inference Provider credits (~$0.10/month) ran
+  out mid-test — confirmed this is a structural free-tier limit, not
+  account-specific (same result across 4 different accounts, 3 new).
+  Llama-3.1-8B-Instruct is routed through a paid external provider
+  (Together/Fireworks) via HF's gateway, billed against that small
+  credit pool. maybe_summarize() adds a second LLM call per trigger,
+  roughly doubling burn rate. Summarization logic itself is written
+  but NOT yet verified end-to-end (name recall test incomplete)
+- Options identified for unblocking: switch to a smaller model hosted
+  directly on HF's free CPU tier (not provider-routed), or run a model
+  fully locally via transformers to remove the credit limit entirely.
+  Deferred — will resolve API access separately before continuing
+  summarization testing
+
 ## Known issues / next up
 1. [resolved -> 11-08-2026] Model loading dominates runtime — fixed via
    FastAPI persistent server pattern
@@ -264,3 +298,11 @@
     splitting (e.g. RecursiveCharacterTextSplitter). Originally flagged
     as a general concern on day one, now confirmed with a concrete
     example.
+15. No error handling around hf.chat_completion() calls — a quota/rate
+    limit/network failure currently crashes the request with no
+    graceful response, confirmed directly today when credits ran out
+    mid-test
+16. Summarization logic (maybe_summarize) is implemented but unverified
+    — end-to-end test blocked by HF API credit limit, not yet confirmed
+    whether the "preserve names/details" prompt instruction actually
+    holds up in practice

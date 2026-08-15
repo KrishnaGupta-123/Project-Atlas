@@ -5,7 +5,8 @@ from huggingface_hub import InferenceClient
 from dotenv import load_dotenv
 from fastapi import FastAPI
 import time
-from chat_history_db import init_db, add_message, get_history
+from chat_history_db import init_db, add_message, get_history,get_summary
+from summarize_history import maybe_summarize
 
 load_dotenv()
 
@@ -38,38 +39,26 @@ def home():
 
 @app.post("/query")
 def query(question: str, chat_id: str):
+    maybe_summarize(chat_id, hf)  # runs BEFORE fetching history for this request
+
     history = get_history(chat_id)
+    summary = get_summary(chat_id)
     add_message(chat_id, "user", question)
 
     search_query = build_search_query(question, history)
-
     results = collection.query(query_texts=[search_query], n_results=5)
-
-    print("Question:",question)
-    print("=" * 20)
-
-    print("search_query:",search_query)
-    print("=" * 20)
-
-    print("\nRetrived chunks:\n",results['ids'])
-    print("=" * 20)
-
-    print("\nRetrived chunks content:\n",results['documents'])
-    print("=" * 20)
-
-    print("\nRetrived chunks distances:\n",results['distances'])
     context = "\n\n".join(results["documents"][0])
 
+    system_context = f"Answer using only this context:\n\n{context}"
+    if summary:
+        system_context = f"Conversation summary so far: {summary}\n\n{system_context}"
 
     messages = [
-        {"role": "user", "content": f"Answer using only this context:\n\n{context}"}
+        {"role": "user", "content": system_context}
     ] + history + [{"role": "user", "content": question}]
 
-    response = hf.chat_completion(model="meta-llama/Llama-3.1-8B-Instruct", max_tokens=500, messages=messages)
+    response = hf.chat_completion(model="HuggingFaceH4/zephyr-7b-beta", max_tokens=500, messages=messages)
     answer = response.choices[0].message.content
 
     add_message(chat_id, "assistant", answer)
-    print("=" * 10)
-    print("\n")
-    print(get_history(chat_id))
-    return {"answer": answer, "chat_id": chat_id}
+    return {"answer": answer, "chat_id": chat_id, "summary": summary}
