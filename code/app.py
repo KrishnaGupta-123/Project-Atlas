@@ -49,15 +49,34 @@ def query(question: str, chat_id: str):
     results = collection.query(query_texts=[search_query], n_results=5)
     context = "\n\n".join(results["documents"][0])
 
-    system_context = f"Answer using only this context:\n\n{context}"
+    # context_parts = []
+    # if summary:
+    #     context_parts.append(f"Conversation summary (earlier parts of this chat): {summary}")
+    # context_parts.append(f"Retrieved document context:\n\n{context}")
+
+    # system_context = "Answer using the following information:\n\n" + "\n\n".join(context_parts)
+    # system_context = f"Answer using only this context:\n\n{context}"
+    # if summary:
+    #     system_context = f"Conversation summary so far: {summary}\n\n{system_context}"
+    
+    # messages = [
+    #     {"role": "user", "content": system_context}
+    # ] + history + [{"role": "user", "content": question}]
+
+    system_prompt = "You are a learning assistant with memory of this conversation."
     if summary:
-        system_context = f"Conversation summary so far: {summary}\n\n{system_context}"
+        system_prompt += f"\n\nWhat you know about this user and earlier conversation: {summary}"
+    if context:
+        system_prompt += f"\n\nRelevant document excerpts (only use if the question is about the documents):\n\n{context}"
 
-    messages = [
-        {"role": "user", "content": system_context}
-    ] + history + [{"role": "user", "content": question}]
+    messages = [{"role": "system", "content": system_prompt}] + history + [{"role": "user", "content": question}]
 
-    response = hf.chat_completion(model="HuggingFaceH4/zephyr-7b-beta", max_tokens=500, messages=messages)
+    print("=== FULL MESSAGES SENT TO LLM ===")
+    for m in messages:
+        print(f"  [{m['role']}]: {m['content']}")
+    print("===")
+
+    response = hf.chat_completion(model="meta-llama/Llama-3.1-8B-Instruct", max_tokens=500, messages=messages)
     answer = response.choices[0].message.content
 
     add_message(chat_id, "assistant", answer)

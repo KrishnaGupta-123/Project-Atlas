@@ -1,6 +1,6 @@
 from chat_history_db import get_history,get_summary,save_summary,delete_messages
-RAW_BUFFER_MAX = 15
-SUMMARIZE_CHUNK = 5
+RAW_BUFFER_MAX = 10
+SUMMARIZE_CHUNK = 6
 
 SUMMARIZATION_PROMPT = """You are maintaining a running summary of a conversation for later reference.
 

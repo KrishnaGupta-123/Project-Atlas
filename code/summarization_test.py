@@ -10,7 +10,7 @@ to confirm it survived being folded into the summary.
 import requests
 
 BASE_URL = "http://127.0.0.1:8000/query"
-CHAT_ID = "summary_test_3"
+CHAT_ID = "summary_test_9"
 
 # Message 1-2: plant a detail that should survive summarization
 seed_messages = [
@@ -24,14 +24,6 @@ filler_questions = [
     "when was mcp created?",
     "what companies are early adopters of mcp?",
     "what tools does mcp support?",
-    "what are the components of mcp?",
-    "how do developers start building with mcp?",
-    "what is claude desktop?",
-    "does claude for work support mcp?",
-    "what problem does mcp solve?",
-    "is mcp open source?",
-    "what companies contributed feedback on mcp?",
-    "how does mcp replace fragmented integrations?",
 ]
 
 # The actual test: does the name survive?

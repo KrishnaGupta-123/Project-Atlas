@@ -306,3 +306,5 @@
     — end-to-end test blocked by HF API credit limit, not yet confirmed
     whether the "preserve names/details" prompt instruction actually
     holds up in practice
+
+18-08-26
